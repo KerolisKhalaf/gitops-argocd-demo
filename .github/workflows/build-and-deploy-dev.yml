@@ -1,0 +1,76 @@
+name: Build and deploy dev
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - app/**
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: gitops-config-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the triggering revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Set up Go for Kustomize
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.24.x
+
+      - name: Install Kustomize
+        run: go install sigs.k8s.io/kustomize/kustomize/v5@v5.8.1
+
+      - name: Build and publish the image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="${GITHUB_SHA::7}"
+
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker build --tag "$image:$tag" app
+          docker push "$image:$tag"
+
+      - name: Update the dev image tag in Git
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="${GITHUB_SHA::7}"
+          branch="${GITHUB_REF_NAME}"
+
+          git fetch origin "$branch"
+          git checkout --force -B "$branch" "origin/$branch"
+          (
+            cd config/overlays/dev
+            "$(go env GOPATH)/bin/kustomize" edit set image "$image=$image:$tag"
+          )
+
+          if git diff --quiet -- config/overlays/dev/kustomization.yaml; then
+            echo "Dev already references image tag $tag."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add config/overlays/dev/kustomization.yaml
+          git commit -m "chore: deploy $tag to dev"
+          git push origin "$branch"

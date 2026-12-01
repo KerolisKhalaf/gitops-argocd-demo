@@ -14,7 +14,7 @@ flowchart LR
     CI -. update image tag in Git .-> Git
 ```
 
-The Phase 3 CI workflow is not part of this phase yet. Until it is added, an image with the configured GHCR name and tag must be published manually before the app pods can run.
+GitHub Actions builds and publishes app images to GHCR, updates the dev image tag in Git, and supports a manual staging promotion.
 
 ## Layout
 
@@ -24,6 +24,7 @@ config/base/                 Deployment, Service, PreSync migration Job
 config/overlays/dev/         Development environment
 config/overlays/staging/     Staging environment
 argocd/                      AppProjects, ApplicationSet, controller Application
+.github/workflows/           Image build, dev deployment, manual staging promotion
 kind-config.yaml             Local cluster definition
 ```
 
@@ -79,7 +80,7 @@ docker tag ghcr.io/keroliskhalaf/gitops-argocd-demo:v1 ghcr.io/keroliskhalaf/git
 docker push ghcr.io/keroliskhalaf/gitops-argocd-demo:latest
 ```
 
-Set `GHCR_TOKEN` in the current PowerShell session to a GitHub token with package write access before logging in. Do not commit the token. The GHCR package must be public, or Kubernetes must be configured with an image pull secret. Dev tracks `latest`; staging tracks `v1`. The Phase 3 workflow will automate publishing and image-tag updates.
+For this initial manual publish, set `GHCR_TOKEN` in the current PowerShell session to a GitHub token with package write access. Do not commit the token. The GHCR package must be public, or Kubernetes must be configured with an image pull secret. Dev initially tracks `latest`; staging tracks `v1`.
 
 ### 4. Install the Sealed Secrets controller
 
@@ -116,8 +117,8 @@ The dev Kustomize overlay already references `sealedsecret.yaml`. Verify the con
 ```powershell
 kubectl apply -f config\overlays\dev\sealedsecret.yaml
 kubectl get sealedsecret,secret -n hello-dev
-git add app config argocd README.md
-git commit -m "Complete Phase 2 GitOps patterns"
+git add app config argocd README.md .github/workflows
+git commit -m "Set up GitOps manifests and workflows"
 git push origin main
 ```
 
@@ -186,6 +187,26 @@ kubectl logs job/demo-migration -n hello-dev
 - `hello-apps` allows only this GitHub repository, the two app namespaces, and the app's Deployment, Service, Job, and SealedSecret resources.
 - `sealed-secrets-platform` allows only the Sealed Secrets Helm repository and its controller namespace, with the controller's required cluster-scoped RBAC and CRD resources.
 
+## Phase 3: CI builds, Git deploys
+
+`.github/workflows/build-and-deploy-dev.yml` runs for changes under `app/` on `main`, or when manually dispatched. It builds the app image, publishes it to GHCR with the short commit SHA tag, updates the dev Kustomize image tag, and commits that configuration change. Config-only commits do not match the `app/**` path filter, preventing a workflow loop.
+
+`.github/workflows/promote-to-staging.yml` is a manual `workflow_dispatch` workflow. After confirming a dev image is ready, run it from `main` and provide the short SHA currently selected in `config/overlays/dev/kustomization.yaml`. It verifies that the image exists, updates staging's tag, and commits the promotion.
+
+### GitHub settings
+
+- The workflows use the automatically provided `GITHUB_TOKEN`; no custom Actions secret is needed. Their YAML explicitly grants `contents: write` for config commits and `packages: write` for publishing (staging promotion only reads packages).
+- If repository or organization Actions settings restrict workflow permissions, allow the workflow's declared permissions. Branch protection must also allow Actions to push these bot commits to `main`; otherwise change the workflow to open a pull request.
+- After the first image is published, set the GHCR package visibility to **Public** so the local cluster can pull it without registry credentials. If the package remains private, configure image-pull credentials in both app namespaces.
+- `GITHUB_TOKEN` does not need to be copied into repository secrets or committed. The manual local GHCR publish above uses a separate `GHCR_TOKEN` with package write access.
+
+### Watch the full loop
+
+1. Push a code change under `app/` to `main`, or manually dispatch **Build and deploy dev** from `main` to publish the current revision.
+2. Verify the run publishes `ghcr.io/keroliskhalaf/gitops-argocd-demo:<short-sha>` and commits the dev tag update.
+3. Watch `hello-app-dev` in Argo CD until it is synced and healthy; check the Deployment image with `kubectl get deployment hello-app -n hello-dev -o jsonpath="{.spec.template.spec.containers[0].image}"`.
+4. Once dev is verified, manually run **Promote image to staging** with that short SHA and watch `hello-app-staging` reconcile.
+
 ## Validate manifests locally
 
 ```powershell
@@ -212,4 +233,4 @@ kind delete cluster --name gitops-demo
 
 ## What this phase teaches
 
-An ApplicationSet can create consistent environment-specific Applications from a template. AppProjects reduce the resources and destinations an Argo CD Application may control. Sealed Secrets let a team store encrypted secret data in Git, while sync waves and hooks make deployment ordering explicit.
+An ApplicationSet can create consistent environment-specific Applications from a template. AppProjects reduce the resources and destinations an Argo CD Application may control. Sealed Secrets let a team store encrypted secret data in Git, while sync waves and hooks make deployment ordering explicit. CI builds and publishes immutable commit-tagged images; Argo CD deploys only after the resulting image tag is committed to Git.

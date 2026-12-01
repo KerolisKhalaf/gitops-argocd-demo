@@ -1,0 +1,70 @@
+name: Promote image to staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Short commit SHA of the image already tested in dev
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: gitops-config-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Go for Kustomize
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.24.x
+
+      - name: Install Kustomize
+        run: go install sigs.k8s.io/kustomize/kustomize/v5@v5.8.1
+
+      - name: Verify the image and update staging
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE_TAG" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "image_tag must be a short or full lowercase commit SHA."
+            exit 1
+          fi
+
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker manifest inspect "$image:$IMAGE_TAG" >/dev/null
+
+          (
+            cd config/overlays/staging
+            "$(go env GOPATH)/bin/kustomize" edit set image "$image=$image:$IMAGE_TAG"
+          )
+
+          if git diff --quiet -- config/overlays/staging/kustomization.yaml; then
+            echo "Staging already references image tag $IMAGE_TAG."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add config/overlays/staging/kustomization.yaml
+          git commit -m "chore: promote $IMAGE_TAG to staging"
+          git push origin main
