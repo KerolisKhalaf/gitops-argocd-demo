@@ -4,5 +4,8 @@ resources:
   - namespaces.yaml
   - appproject-apps.yaml
   - appproject-platform.yaml
+  - appproject-monitoring.yaml
   - applicationset.yaml
   - sealed-secrets-application.yaml
+  - monitoring-application.yaml
+  - notifications-configmap.yaml

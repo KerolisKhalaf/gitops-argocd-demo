@@ -10,6 +10,8 @@ flowchart LR
     Git -->|Kustomize overlays| Argo[Argo CD]
     Argo -->|reconcile| K8s[kind cluster]
     K8s --> Dev
+    Argo -->|Helm chart| Monitor[Prometheus and Grafana]
+    Monitor --> K8s
     CI[GitHub Actions - Phase 3] -. build and publish image .-> GHCR[GHCR]
     CI -. update image tag in Git .-> Git
 ```
@@ -23,7 +25,7 @@ app/                         Flask app and Dockerfile
 config/base/                 Deployment, Service, PreSync migration Job
 config/overlays/dev/         Development environment
 config/overlays/staging/     Staging environment
-argocd/                      AppProjects, ApplicationSet, controller Application
+argocd/                      AppProjects, Applications, notifications, ApplicationSet
 .github/workflows/           Image build, dev deployment, manual staging promotion
 kind-config.yaml             Local cluster definition
 ```
@@ -208,6 +210,32 @@ kubectl logs job/demo-migration -n hello-dev
 3. Watch `hello-app-dev` in Argo CD until it is synced and healthy; check the Deployment image with `kubectl get deployment hello-app -n hello-dev -o jsonpath="{.spec.template.spec.containers[0].image}"`.
 4. Once dev is verified, manually run **Promote image to staging** with that short SHA and watch `hello-app-staging` reconcile.
 
+## Phase 4: Monitoring and notifications
+
+The `monitoring` Argo CD Application installs the pinned `kube-prometheus-stack` chart (`94.3.0`) into its own namespace using a restricted AppProject. Prometheus retains one day of metrics, local persistence is disabled, and resource requests/limits are set for kind. Monitoring targets for the kind control plane's etcd, scheduler, and controller manager are disabled because those endpoints are not exposed like they are in a production cluster.
+
+After the monitoring Application is synced and healthy, open Grafana:
+
+```powershell
+kubectl port-forward -n monitoring service/kube-prometheus-stack-grafana 3000:80
+```
+
+Open `http://localhost:3000` and log in as `admin` with the chart's demo default password `prom-operator`. This default is only for a local learning cluster; change it or configure an existing Secret before using Grafana anywhere shared. Prometheus is available by forwarding the service returned by `kubectl get services -n monitoring`.
+
+The Argo CD notifications ConfigMap defines both `on-sync-failed` and `on-health-degraded` triggers. The ApplicationSet subscribes dev and staging to both. A broken image tag often produces a successful Kubernetes sync but a `Degraded` application health state, so the health trigger is needed in addition to the sync-failure trigger.
+
+Notification endpoints are credentials and are intentionally not installed by `kubectl apply -k argocd`. Copy `argocd\notifications-secret.example.yaml` outside the repository, replace the `.invalid` URL with a Slack Incoming Webhook URL or another compatible endpoint, and apply that private copy:
+
+```powershell
+Copy-Item argocd\notifications-secret.example.yaml "$env:TEMP\argocd-notifications-secret.yaml"
+# Edit the temporary file and set the real webhook URL; never commit it.
+kubectl apply -f "$env:TEMP\argocd-notifications-secret.yaml"
+```
+
+The example's webhook body contains a Slack-compatible `text` field. For email, configure Argo CD Notifications' `service.email` in `argocd-notifications-cm`, store SMTP credentials in `argocd-notifications-secret`, and change the ApplicationSet subscription service from `webhook` to `email` with the target recipient. Do not put webhook URLs, SMTP passwords, or tokens in Git.
+
+To demonstrate an alert, temporarily set staging's image tag in `config\overlays\staging\kustomization.yaml` to a nonexistent value, commit and push it, then watch `hello-app-staging` become `Degraded` and check the configured webhook. Restore the real tag (or revert the test commit) and push; Argo CD will reconcile staging back to healthy. Keep this failure test temporary and do not leave the broken tag on `main`.
+
 ## Validate manifests locally
 
 ```powershell
@@ -234,4 +262,4 @@ kind delete cluster --name gitops-demo
 
 ## What this phase teaches
 
-An ApplicationSet can create consistent environment-specific Applications from a template. AppProjects reduce the resources and destinations an Argo CD Application may control. Sealed Secrets let a team store encrypted secret data in Git, while sync waves and hooks make deployment ordering explicit. CI builds and publishes immutable commit-tagged images; Argo CD deploys only after the resulting image tag is committed to Git.
+An ApplicationSet can create consistent environment-specific Applications from a template. AppProjects reduce the resources and destinations an Argo CD Application may control. Sealed Secrets let a team store encrypted secret data in Git, while sync waves and hooks make deployment ordering explicit. CI builds and publishes immutable commit-tagged images; Argo CD deploys only after the resulting image tag is committed to Git. Prometheus and Grafana demonstrate GitOps for platform monitoring, and notification triggers distinguish a failed sync from a successfully applied but unhealthy workload.

@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: argocd
+data:
+  trigger.on-sync-failed: |
+    - description: Notify when an Argo CD sync operation fails
+      send:
+        - app-sync-failed
+      when: app.status.operationState.phase in ['Error', 'Failed']
+  trigger.on-health-degraded: |
+    - description: Notify when an application becomes degraded
+      send:
+        - app-health-degraded
+      when: app.status.health.status == 'Degraded'
+  template.app-sync-failed: |
+    message: |
+      Sync failed for {{.app.metadata.name}}.
+      Phase: {{.app.status.operationState.phase}}
+      Details: {{.app.status.operationState.message}}
+    webhook:
+      demo-webhook:
+        method: POST
+        body: |
+          {
+            "text": {{toJson (printf "Argo CD sync failed for %s: %s" .app.metadata.name .app.status.operationState.message)}}
+          }
+  template.app-health-degraded: |
+    message: |
+      Application {{.app.metadata.name}} is degraded.
+      Sync: {{.app.status.sync.status}}
+      Details: {{.app.status.operationState.message}}
+    webhook:
+      demo-webhook:
+        method: POST
+        body: |
+          {
+            "text": {{toJson (printf "Argo CD application %s is %s (sync: %s)" .app.metadata.name .app.status.health.status .app.status.sync.status)}}
+          }
