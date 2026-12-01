@@ -198,6 +198,7 @@ kubectl logs job/demo-migration -n hello-dev
 - The workflows use the automatically provided `GITHUB_TOKEN`; no custom Actions secret is needed. Their YAML explicitly grants `contents: write` for config commits and `packages: write` for publishing (staging promotion only reads packages).
 - If repository or organization Actions settings restrict workflow permissions, allow the workflow's declared permissions. Branch protection must also allow Actions to push these bot commits to `main`; otherwise change the workflow to open a pull request.
 - After the first image is published, set the GHCR package visibility to **Public** so the local cluster can pull it without registry credentials. If the package remains private, configure image-pull credentials in both app namespaces.
+- In the GHCR package settings, grant `KerolisKhalaf/gitops-argocd-demo` **Write** under **Manage Actions access** if it does not already inherit repository access. This package-level permission is separate from `packages: write` in the workflow.
 - `GITHUB_TOKEN` does not need to be copied into repository secrets or committed. The manual local GHCR publish above uses a separate `GHCR_TOKEN` with package write access.
 
 ### Watch the full loop
