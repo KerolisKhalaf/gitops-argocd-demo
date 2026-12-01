@@ -3,9 +3,10 @@ kind: Kustomization
 namespace: hello-dev
 
 resources:
-  - ../../base
-  - sealedsecret.yaml
+- ../../base
+- sealedsecret.yaml
 
 images:
-  - name: ghcr.io/keroliskhalaf/gitops-argocd-demo
-    newTag: latest
+- name: ghcr.io/keroliskhalaf/gitops-argocd-demo
+  newName: ghcr.io/keroliskhalaf/gitops-argocd-demo
+  newTag: 326ef91
