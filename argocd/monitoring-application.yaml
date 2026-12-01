@@ -21,6 +21,14 @@ spec:
               limits:
                 cpu: 300m
                 memory: 256Mi
+        coreDns:
+          enabled: false
+        defaultRules:
+          rules:
+            etcd: false
+            kubeControllerManager: false
+            kubeProxy: false
+            kubeScheduler: false
         grafana:
           persistence:
             enabled: false
@@ -34,6 +42,8 @@ spec:
         kubeControllerManager:
           enabled: false
         kubeEtcd:
+          enabled: false
+        kubeProxy:
           enabled: false
         kubeScheduler:
           enabled: false

@@ -212,7 +212,7 @@ kubectl logs job/demo-migration -n hello-dev
 
 ## Phase 4: Monitoring and notifications
 
-The `monitoring` Argo CD Application installs the pinned `kube-prometheus-stack` chart (`94.3.0`) into its own namespace using a restricted AppProject. Prometheus retains one day of metrics, local persistence is disabled, and resource requests/limits are set for kind. Monitoring targets for the kind control plane's etcd, scheduler, and controller manager are disabled because those endpoints are not exposed like they are in a production cluster. The Prometheus Operator admission webhook is disabled for this local demo.
+The `monitoring` Argo CD Application installs the pinned `kube-prometheus-stack` chart (`94.3.0`) into its own namespace using a restricted AppProject. Prometheus retains one day of metrics, local persistence is disabled, and resource requests/limits are set for kind. Optional CoreDNS, kube-proxy, and control-plane monitoring resources are disabled so the chart stays confined to the dedicated `monitoring` namespace. The Prometheus Operator admission webhook is disabled for this local demo.
 
 After the monitoring Application is synced and healthy, open Grafana:
 
