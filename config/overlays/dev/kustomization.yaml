@@ -4,7 +4,8 @@ namespace: hello-dev
 
 resources:
   - ../../base
+  - sealedsecret.yaml
 
 images:
-  - name: ghcr.io/OWNER/gitops-argocd-demo
+  - name: ghcr.io/keroliskhalaf/gitops-argocd-demo
     newTag: latest

@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: hello-apps
+  namespace: argocd
+spec:
+  description: Applications deployed from this repository into demo namespaces
+  sourceRepos:
+    - https://github.com/KerolisKhalaf/gitops-argocd-demo.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: hello-dev
+    - server: https://kubernetes.default.svc
+      namespace: hello-staging
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: batch
+      kind: Job
+    - group: ""
+      kind: Service
+    - group: bitnami.com
+      kind: SealedSecret

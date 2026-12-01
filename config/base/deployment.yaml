@@ -16,10 +16,17 @@ spec:
     spec:
       containers:
         - name: hello-app
-          image: ghcr.io/OWNER/gitops-argocd-demo:latest
+          image: ghcr.io/keroliskhalaf/gitops-argocd-demo:v1
           ports:
             - name: http
               containerPort: 8080
+          env:
+            - name: APP_GREETING
+              valueFrom:
+                secretKeyRef:
+                  name: hello-app-secret
+                  key: APP_GREETING
+                  optional: true
           readinessProbe:
             httpGet:
               path: /healthz
