@@ -3,12 +3,13 @@ kind: Kustomization
 namespace: hello-staging
 
 resources:
-  - ../../base
+- ../../base
 
 replicas:
-  - name: hello-app
-    count: 1
+- count: 1
+  name: hello-app
 
 images:
-  - name: ghcr.io/keroliskhalaf/gitops-argocd-demo
-    newTag: v1
+- name: ghcr.io/keroliskhalaf/gitops-argocd-demo
+  newName: ghcr.io/keroliskhalaf/gitops-argocd-demo
+  newTag: 326ef91
